@@ -31,8 +31,8 @@ Checks that a published contract URL is reachable and serves readiness
 on port 8081. It takes no arguments. Configure it with environment
 variables:
 
-  CONTRACT_PROBE_URL          HTTPS URL of the contract to probe
-  CONTRACT_READINESS_ENABLED  true enables contract readiness checks
+	CONTRACT_PROBE_URL          HTTPS URL of the contract to probe
+	CONTRACT_READINESS_ENABLED  true enables contract readiness checks
 `
 
 // run configures the default-off release flag and cancels active probes during shutdown.
