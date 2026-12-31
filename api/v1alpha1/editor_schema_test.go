@@ -23,39 +23,37 @@ const (
 // editorSchema turns the generated CRD into the JSON Schema that editors load for a declaration.
 func editorSchema(t *testing.T) []byte {
 	t.Helper()
-	data, err := os.ReadFile("../../config/crd/bases/data.devantler.tech_dataproducts.yaml")
+	schemas := readDataProductSchemas(t)
+	if len(schemas) != 1 {
+		t.Fatal("publish one editor schema for each DataProduct version")
+	}
+	data, err := json.Marshal(schemas[0])
 	if err != nil {
 		t.Fatal(err)
 	}
-	var crd struct {
-		Spec struct {
-			Versions []struct {
-				Name   string `json:"name"`
-				Schema struct {
-					OpenAPI map[string]any `json:"openAPIV3Schema"`
-				} `json:"schema"`
-			} `json:"versions"`
-		} `json:"spec"`
-	}
-	if err := yaml.Unmarshal(data, &crd); err != nil {
+	var root map[string]any
+	if err := json.Unmarshal(data, &root); err != nil {
 		t.Fatal(err)
 	}
-	if len(crd.Spec.Versions) != 1 || crd.Spec.Versions[0].Name != "v1alpha1" {
-		t.Fatal("publish one editor schema for each DataProduct version")
-	}
-
-	root := crd.Spec.Versions[0].Schema.OpenAPI
 	forEditor(root)
-	properties := root["properties"].(map[string]any)
+	properties, ok := root["properties"].(map[string]any)
+	if !ok {
+		t.Fatal("the DataProduct schema lacks properties")
+	}
 	delete(properties, "status") // The controller writes it, so a declaration never has it.
 	properties["apiVersion"] = map[string]any{"const": "data.devantler.tech/v1alpha1"}
 	properties["kind"] = map[string]any{"const": "DataProduct"}
 	text := map[string]any{"type": "string"}
 	texts := map[string]any{"type": "object", "additionalProperties": text}
 	properties["metadata"] = map[string]any{
-		"type":       "object",
-		"required":   []string{"name"},
-		"properties": map[string]any{"name": text, "namespace": text, "labels": texts, "annotations": texts},
+		"type":     "object",
+		"required": []string{"name"},
+		"properties": map[string]any{
+			"name": text, "namespace": text, "labels": texts, "annotations": texts,
+			"finalizers":      map[string]any{"type": "array", "items": text},
+			"ownerReferences": map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
+		},
+		"additionalProperties": false,
 	}
 	root["required"] = []string{"apiVersion", "kind", "metadata", "spec"}
 	root["$schema"] = "http://json-schema.org/draft-07/schema#"
@@ -87,7 +85,9 @@ func forEditor(schema map[string]any) {
 	if properties, ok := schema["properties"].(map[string]any); ok {
 		schema["additionalProperties"] = false
 		for _, property := range properties {
-			forEditor(property.(map[string]any))
+			if child, ok := property.(map[string]any); ok {
+				forEditor(child)
+			}
 		}
 	}
 	for _, key := range []string{"items", "additionalProperties"} {
@@ -100,7 +100,7 @@ func forEditor(schema map[string]any) {
 func TestPublishedEditorSchemaMatchesTheCRD(t *testing.T) {
 	want := editorSchema(t)
 	if os.Getenv("UPDATE_EDITOR_SCHEMA") != "" {
-		if err := os.WriteFile(editorSchemaPath, want, 0o644); err != nil {
+		if err := os.WriteFile(editorSchemaPath, want, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -149,6 +149,7 @@ func TestEditorSchemaNamesTheWrongField(t *testing.T) {
 		{"short version", "version: v1.0.0", "version: v1", "/spec/version"},
 		{"address without https", "url: https://api", "url: http://api", "/spec/outputs/0/url"},
 		{"misspelled field", "  owner:", "  owners:", "/spec"},
+		{"misspelled metadata", "  namespace:", "  names:", "/metadata"},
 		{"other kind", "kind: DataProduct", "kind: Product", "/kind"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -186,7 +187,7 @@ func TestEditorSchemaAcceptsTheDocumentedDeclarations(t *testing.T) {
 	}
 	checked := 0
 	for _, file := range files {
-		data, err := os.ReadFile(file)
+		data, err := os.ReadFile(filepath.Clean(file))
 		if err != nil {
 			t.Fatal(err)
 		}
