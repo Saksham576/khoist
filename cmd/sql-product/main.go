@@ -33,7 +33,8 @@ func run(ctx context.Context, arguments []string) error {
 		return err
 	}
 	if flags.NArg() != 0 {
-		return errors.New("unsupported SQL product arguments")
+		// The word may be a database address with a password, which this program never logs.
+		return errors.New("unexpected argument; use --listen-address to choose the address")
 	}
 	source, err := sqlproduct.NewSource(*host, *database, *credentials, *authority)
 	if err != nil {

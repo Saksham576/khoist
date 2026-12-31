@@ -38,7 +38,8 @@ func run(ctx context.Context, arguments []string) error {
 		return err
 	}
 	if flags.NArg() != 0 {
-		return errors.New("unsupported composed product arguments")
+		// The word may be a producer's address, which this program never logs.
+		return errors.New("unexpected argument; use --listen-address to choose the address")
 	}
 	producers, err := composedproduct.NewProducers(*rows, *export, *authority)
 	if err != nil {

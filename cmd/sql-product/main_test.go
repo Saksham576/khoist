@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -25,6 +26,27 @@ func TestMainReturnsAfterHelp(t *testing.T) {
 	os.Args = []string{"sql-product", "-h"}
 
 	main()
+}
+
+// TestRejectsTrailingArgumentsBeforeConfiguration never repeats the word, which could hold a password.
+func TestRejectsTrailingArgumentsBeforeConfiguration(t *testing.T) {
+	t.Parallel()
+
+	for _, arguments := range [][]string{
+		{":9090"},
+		{"extra", "second"},
+		{"postgresql://reader:secret@db/app"},
+		{"--", "--database-host"},
+	} {
+		t.Run(strings.Join(arguments, " "), func(t *testing.T) {
+			t.Parallel()
+
+			const want = "unexpected argument; use --listen-address to choose the address"
+			if err := run(t.Context(), arguments); err == nil || err.Error() != want {
+				t.Fatalf("unexpected argument was not reported before configuration: %v", err)
+			}
+		})
+	}
 }
 
 // certificate writes a self-signed pair and returns a pool that trusts only it.
