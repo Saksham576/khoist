@@ -134,6 +134,20 @@ func TestCommandHelpAndFlagHandling(t *testing.T) {
 	const catalogFile = "--catalog requires a file\n" + usage
 	const bindingsFile = "--bindings requires a file\n" + usage
 	missing := filepath.Join(t.TempDir(), "missing.json")
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{args: nil, want: "--catalog and --bindings required\n" + usage},
+		{args: []string{"--bindings", missing}, want: "--catalog required\n" + usage},
+		{args: []string{"--catalog", "../../docs/examples/dsp-catalog/catalog.json"}, want: "--bindings required\n" + usage},
+	} {
+		var out bytes.Buffer
+		err := run(tc.args, "true", &out)
+		if err == nil || err.Error() != tc.want || out.Len() != 0 {
+			t.Errorf("args %q: err=%v out=%q", tc.args, err, &out)
+		}
+	}
 	for _, setting := range []string{"", "false", "true", "invalid"} {
 		for _, tc := range []struct {
 			args []string
